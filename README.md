@@ -23,6 +23,10 @@ flowchart LR
 | [RSS-дайджест](docs/workflows/news-digest.md) | Одну сводку по трём RSS-лентам |
 | [Диалоговый помощник](docs/workflows/chat-assistant.md) | Ответ с учётом последних реплик диалога |
 
+## Полный workflow ментора
+
+[mentor-full.json](workflows/mentor-full.json) содержит 39 исходных узлов, 37 связей и русскую заметку по настройке. Импортируйте файл через **Import from File**. Затем выберите свои credentials Telegram, GigaChat и Tavily. Для первого запуска используйте тестового бота и одного пользователя: состояние плана общее для экземпляра workflow.
+
 ## Запускаемое демо ментора
 
 1. Скачайте [mentor-demo.json](workflows/mentor-demo.json).

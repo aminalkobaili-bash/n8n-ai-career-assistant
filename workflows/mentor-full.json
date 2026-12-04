@@ -1,0 +1,1187 @@
+{
+  "name": "Персональный ментор",
+  "nodes": [
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "GigaChat/GigaChat-2-Max",
+          "mode": "list",
+          "cachedResultName": "GigaChat/GigaChat-2-Max"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        -1420,
+        600
+      ],
+      "id": "2b4e850e-37fc-4afe-bf27-02383bd87d94",
+      "name": "OpenAI Chat Model"
+    },
+    {
+      "parameters": {
+        "updates": [
+          "message",
+          "callback_query"
+        ],
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -2500,
+        640
+      ],
+      "id": "5ff6aff2-87c5-425c-8fe6-35cd86d9183c",
+      "name": "Telegram Trigger"
+    },
+    {
+      "parameters": {
+        "chatId": "={{\n  $('Telegram Trigger').first().json.message?.chat?.id\n  || $('Telegram Trigger').first().json.callback_query?.message?.chat?.id\n}}\n",
+        "text": "={{ $json.messageMd }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Подтвердить план",
+                    "additionalFields": {
+                      "callback_data": "confirm_plan"
+                    }
+                  },
+                  {
+                    "text": "Переделать план",
+                    "additionalFields": {
+                      "callback_data": "regenerate_plan"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -40,
+        360
+      ],
+      "id": "879868b5-404e-401f-837c-ff96e756b9f6",
+      "name": "Отправитель учебного плана"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.originalChatId }}",
+        "text": "={{ $json.message }}",
+        "replyMarkup": "inlineKeyboard",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        320,
+        800
+      ],
+      "id": "43230047-7cd0-4d05-b64b-dac0bbd9fbbd",
+      "name": "Telegram1"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "b1f11630-a1c6-48db-8a6e-66d6218b38b9",
+              "leftValue": "={{ $json.completed }}",
+              "rightValue": "true",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -80,
+        1040
+      ],
+      "id": "a0fb1fcd-f338-4e52-b0bc-883322d2b3e9",
+      "name": "План пройден?"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "02130a76-df84-4ace-9667-eb3ddefaf0bf",
+              "leftValue": "={{ $json.message?.text }}",
+              "rightValue": "/start",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -2280,
+        640
+      ],
+      "id": "e62dc8c9-3537-4491-9b2f-af60727f3061",
+      "name": "Начальные условия"
+    },
+    {
+      "parameters": {
+        "jsCode": "const wf = $getWorkflowStaticData('global');\n\nreturn items.map(item => {\n  // 1. пробуем взять НОВЫЙ пользовательский текст\n  const newText =\n    item.json.message?.text ||\n    item.json.text ||\n    item.json.body ||\n    null;\n\n  // 2. если это реально текст пользователя — сохраняем в static data\n  if (newText && item.json.message) {\n    wf.lastUserQuestion = newText;\n  }\n\n  // 3. всегда прокидываем актуальный вопрос дальше\n  item.json.originalUserQuestion = wf.lastUserQuestion || null;\n\n  return item;\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1640,
+        360
+      ],
+      "id": "6a572f13-7427-4894-8702-3c92f6b9f4d2",
+      "name": "Сохранение последнего вопроса"
+    },
+    {
+      "parameters": {
+        "jsCode": "// GLOBAL static data (Code node v2, n8n 1.86.0)\n\nconst wf = $getWorkflowStaticData('global');\n\nconst inc = items[0].json || {};\nlet raw = (inc.output || inc.__rawLLMText || inc.text || '') + '';\nconst lines = raw.split(/\\r?\\n/).map(l => l.trim()).filter(Boolean);\n\nlet plan = [];\n\n// Iterate lines with lookahead\nfor (let i = 0; i < lines.length; i++) {\n    const line = lines[i];\n\n    // Case A: \"Тема N: ... [a,b,c]\"\n    const mFull = line.match(/^Тема\\s*(\\d+)\\s*:\\s*(.*?)\\s*\\[(.*)\\]$/i);\n    if (mFull) {\n        const idx = mFull[1];\n        const titlePart = mFull[2].trim();\n        const inner = mFull[3].trim();\n        const concepts = inner.split(',').map(s => s.trim()).filter(Boolean);\n        \n        if (concepts.length) {\n            plan.push({\n                title: titlePart ? `Тема ${idx}: ${titlePart}` : `Тема ${idx}`,\n                concepts,\n            });\n        }\n        continue;\n    }\n\n    // Case B: \"Тема N: title\" + next line \"[a,b,c]\"\n    const mHeader = line.match(/^Тема\\s*(\\d+)\\s*:\\s*(.*)$/i);\n    if (mHeader) {\n        const idx = mHeader[1];\n        const titlePart = mHeader[2].trim();\n        const next = lines[i + 1] || '';\n        const mBracketNext = next.match(/^\\[(.*)\\]$/);\n        \n        if (mBracketNext) {\n            const inner = mBracketNext[1].trim();\n            const concepts = inner.split(',').map(s => s.trim()).filter(Boolean);\n            \n            if (concepts.length) {\n                plan.push({\n                    title: titlePart ? `Тема ${idx}: ${titlePart}` : `Тема ${idx}`,\n                    concepts,\n                });\n            }\n            i++;\n            continue;\n        }\n        \n        // fallback: comma-separated on same line\n        const commaParts = titlePart.split(',').map(s => s.trim()).filter(Boolean);\n        if (commaParts.length >= 2) {\n            plan.push({\n                title: `Тема ${idx}`,\n                concepts: commaParts.slice(0, 6),\n            });\n            continue;\n        }\n        \n        // title only\n        plan.push({\n            title: titlePart ? `Тема ${idx}: ${titlePart}` : `Тема ${idx}`,\n            concepts: [],\n        });\n        continue;\n    }\n\n    // Case C: \"[a,b,c]\" alone\n    const mBr = line.match(/^\\[(.*)\\]$/);\n    if (mBr && plan.length > 0) {\n        const inner = mBr[1].trim();\n        const concepts = inner.split(',').map(s => s.trim()).filter(Boolean);\n        \n        if (concepts.length) {\n            const last = plan[plan.length - 1];\n            last.concepts = Array.from(new Set([...(last.concepts || []), ...concepts]));\n        }\n    }\n}\n\n// Normalize\nconst cleaned = plan.map((t, i) => ({\n    title: t.title || `Тема ${i + 1}`,\n    concepts: Array.isArray(t.concepts) \n        ? t.concepts.map(c => String(c).trim()).filter(Boolean) \n        : [],\n}));\n\n// Validation\nif (!cleaned.length) {\n    return [\n        {\n            json: {\n                ok: false,\n                msg: 'plan_parsing_failed',\n                raw,\n            },\n        },\n    ];\n}\n\n// Сохрпнение плана\nwf.learningPlan = cleaned;\n// СБРОС СТАРОГО СОСТОЯНИЯ\nwf.sentFlags = {};\nwf.confirmed = false;\n\nwf.activeCourseId = Date.now();\n\n\nreturn [\n    {\n        json: {\n            ok: true,\n            savedToStaticData: true,\n            learningPlanLength: cleaned.length,\n            learningPlan: cleaned,\n        },\n    },\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -700,
+        360
+      ],
+      "id": "5ef2187c-357a-486e-9fcc-0d47152c50b2",
+      "name": "Парсинг ответа LLM в учебный план"
+    },
+    {
+      "parameters": {
+        "jsCode": "const inc = items[0].json || {};\nconst plan = inc.learningPlan || inc.plan || [];\n\n// Экранируем только действительно нужные символы MarkdownV2\n// Специально убрал + и - из списка, чтобы C++ и do-while выглядели нормально\nfunction escapeMdV2(s) {\n  if (s === null || s === undefined) return '';\n  return String(s).replace(/([_*[\\]()~`>#=|{}.!\\\\])/g, '\\\\$1');\n}\n\nconst lines = [];\n\nfor (let i = 0; i < plan.length; i++) {\n  const t = plan[i] || {};\n\n  const rawTitle = String(t.title || `Тема ${i + 1}`).trim();\n  const titleEsc = escapeMdV2(rawTitle);\n\n  const concepts = Array.isArray(t.concepts)\n    ? t.concepts.map(c => String(c).trim()).filter(Boolean)\n    : [];\n\n  const conceptsEsc = concepts.map(c => escapeMdV2(c)).join(', ');\n\n  // ВАЖНО: экранируем только открывающую скобку \\[, а закрывающую ] — нет\n  if (conceptsEsc.length) {\n    lines.push(`*${titleEsc}* \\\\[${conceptsEsc}]`);\n  } else {\n    lines.push(`*${titleEsc}*`);\n  }\n}\n\nconst planTextMd = lines.join('\\n\\n');\n\nconst header = 'Я составил учебный план по вашей теме:\\n\\n';\nconst footer = '\\n\\nПодтверждаете этот план для начала отправки постов?\\nВыберите:\\nПодтвердить план / Переделать план';\n\nconst messageMd = header + planTextMd + footer;\n\nreturn [\n  {\n    json: {\n      ...inc,\n      messageMd,\n    },\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -460,
+        360
+      ],
+      "id": "96d4cc6d-6a03-4177-b08d-c6fa95c6da18",
+      "name": "Формирование текста"
+    },
+    {
+      "parameters": {
+        "jsCode": "const wf = $getWorkflowStaticData('global');\n\n\nwf.sendMode = 'topic';\nwf.confirmed = true;\n\nreturn items;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -960,
+        1040
+      ],
+      "id": "3578d8c6-055c-4167-91e8-8ab63fbf0725",
+      "name": "Подтверждение плана и сброс состояния"
+    },
+    {
+      "parameters": {
+        "jsCode": "const wf = $getWorkflowStaticData('global');\n\n// план подтверждается один раз\nwf.confirmed = true;\n\nconst action = items[0].json.callback_query?.data;\n\nif (action === 'continue_topic') {\n  wf.sendMode = 'topic';\n}\n\nif (action === 'stop_learning') {\n  wf.sendMode = 'stop';\n}\n\nreturn items;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -600,
+        1040
+      ],
+      "id": "a5480e71-6bf7-494d-977b-1c5b3a107c5a",
+      "name": "Установка режима отправки"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Pick next unsent concepts\n// Always sends ALL concepts of the NEXT unsent topic\n\nconst wf = $getWorkflowStaticData('global');\n\nconst plan = Array.isArray(wf.learningPlan) ? wf.learningPlan : [];\nconst sentFlags = wf.sentFlags || {};\n\n// chatId\nlet originalChatId = null;\ntry {\n  const inc = items[0]?.json || {};\n  originalChatId =\n    inc.originalChatId ||\n    inc.callback_query?.message?.chat?.id ||\n    inc.message?.chat?.id ||\n    null;\n} catch {}\n\nif (!plan.length) {\n  return [\n    { json: { status: 'completed', msg: 'learningPlan empty' } },\n  ];\n}\n\n// ищем первую тему с неотправленными понятиями\nfor (const topic of plan) {\n  const title = topic.title;\n  const concepts = topic.concepts || [];\n\n  const unsent = concepts.filter(\n    c => !sentFlags[`${title}||${c}`]\n  );\n\n  if (unsent.length) {\n    return unsent.map(concept => ({\n      json: {\n        status: 'picked',\n        topic: title,\n        concept,\n        key: `${title}||${concept}`,\n        originalChatId,\n      },\n    }));\n  }\n}\n\n// если дошли сюда — ВСЁ ПРОЙДЕНО\nreturn [\n  {\n    json: {\n      status: 'completed',\n      completed: true,\n      message:\n        '🎉 Поздравляю! Вы прошли весь учебный план.\\n' +\n        'Отличная работа — вы реально молодец 💪\\n'+\n        'Что хотите изучать дальше?\\n' +\n        '— тему\\n' +\n        '— уровень (начинающий / мид / продвинутый)',\n      originalChatId,\n    },\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -320,
+        1040
+      ],
+      "id": "b7a13e5c-41a8-4c92-a63d-774a72909ef6",
+      "name": "Выбор следующей неотправленной темы"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map(item => ({\n  json: {\n    ...item.json,\n    __originalChatId: item.json.originalChatId,\n  },\n}));\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        160,
+        1060
+      ],
+      "id": "2d4c31d6-9e1b-44a2-98e4-8597ecb84554",
+      "name": "Сохранение chatId"
+    },
+    {
+      "parameters": {
+        "jsCode": "const wf = $getWorkflowStaticData('global');\n\nif (!wf.sentFlags || typeof wf.sentFlags !== 'object') {\n  wf.sentFlags = {};\n}\n\nfor (const item of items) {\n  const key = item.json?.key;\n  if (key) {\n    wf.sentFlags[key] = true;\n  }\n}\n\nreturn items;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        380,
+        1060
+      ],
+      "id": "12ed6249-0aa5-4f4d-847c-6dd93704ee9f",
+      "name": "Отметка понятий как отправленных"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.text }}",
+        "replyMarkup": "inlineKeyboard",
+        "inlineKeyboard": {
+          "rows": [
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Продолжить тему",
+                    "additionalFields": {
+                      "callback_data": "continue_topic"
+                    }
+                  }
+                ]
+              }
+            },
+            {
+              "row": {
+                "buttons": [
+                  {
+                    "text": "Остановиться",
+                    "additionalFields": {
+                      "callback_data": "stop_learning"
+                    }
+                  }
+                ]
+              }
+            }
+          ]
+        },
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        3600,
+        1540
+      ],
+      "id": "fb9e1c92-fd7e-4502-bfe2-8148a07f3848",
+      "name": "Отправитель постов"
+    },
+    {
+      "parameters": {
+        "jsCode": "const wf = $getWorkflowStaticData('global');\n\n// Жёстко останавливаем обучение\nwf.confirmed = false;\nwf.sendMode = 'stop';\n\nreturn [\n  {\n    json: {\n      stopped: true,\n      message:\n        '⛔ Вы остановили отправку обучающих постов.\\n\\n' +\n        'Чтобы начать новое обучение, напишите:\\n' +\n        '— тему\\n' +\n        '— уровень (начинающий / мид / продвинутый)',\n      originalChatId:\n        $json.callback_query?.message?.chat?.id,\n    },\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1200,
+        1360
+      ],
+      "id": "c8a1786d-a066-459f-8693-a1da2eb37bc6",
+      "name": "Остановка обучения"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "ac983451-4c45-47e2-9d4a-8cd8a4e87e6f",
+              "leftValue": "={{ $json.callback_query.data }}",
+              "rightValue": "stop_learning",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1520,
+        1380
+      ],
+      "id": "2d23a709-4a98-435d-b022-f17a7b320479",
+      "name": "Проверка остановки обучения"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "737ecd28-8cb4-4ca0-ba58-04d453c88f45",
+              "leftValue": "={{ $json.callback_query.data }}",
+              "rightValue": "confirm_plan",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "c017cdef-b038-491a-9762-87a48d5ba57c",
+              "leftValue": "={{ $json.callback_query.data }}",
+              "rightValue": "continue_topic",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1400,
+        1060
+      ],
+      "id": "30232463-c29b-42a5-bdd7-36c3167b89b6",
+      "name": "Проверка подтверждения плана и продолжения темы"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "737ecd28-8cb4-4ca0-ba58-04d453c88f45",
+              "leftValue": "={{ $json.callback_query.data }}",
+              "rightValue": true,
+              "operator": {
+                "type": "string",
+                "operation": "notExists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -1960,
+        700
+      ],
+      "id": "9697b53d-024d-4137-a7d2-44a24b33f26c",
+      "name": "Проверка отсутствия callback_query"
+    },
+    {
+      "parameters": {
+        "resource": "callback",
+        "queryId": "={{$json.callback_query.id}}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1540,
+        800
+      ],
+      "id": "27065934-899f-4ff8-a340-01c1579258d6",
+      "name": "Слушатель callback_query"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Telegram Trigger').item.json.message.from.id }}",
+        "text": "=👋 Привет!\nЯ — ИИ-помощник для обучения и подготовки к работе.\nЯ могу:\n  • составить учебный план\n  • присылать обучающие посторонних \n  • помогать готовиться к собеседованиям\n📚 Чему бы ты хотел научиться?\n    Напиши:\n    — тему\n    — уровень (начинающий / мид / продвинутый)",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -1960,
+        460
+      ],
+      "id": "9ef30bf2-77d8-4116-8590-17a3289c382e",
+      "name": "Стартовое приветственное сообщение"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.originalChatId }}",
+        "text": "={{ $json.message }}",
+        "replyMarkup": "inlineKeyboard",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -960,
+        1360
+      ],
+      "id": "67c3a016-a01b-4d0e-8caf-af461b5f39d7",
+      "name": "Отправка сообщения в Telegram1"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.originalUserQuestion }}",
+        "options": {
+          "systemMessage": "Сформируй учебный план строго в формате:\n\nТема 1: [понятие 1, понятие 2, понятие 3]\nТема 2: [понятие 1, понятие 2, понятие 3]\nТема 3: [понятие 1, понятие 2, понятие 3]\n\nТребования:\n- Выводи ровно по одной теме на строку.\n- Формат каждой строки должен быть строго:  \n  Тема X: [элемент 1, элемент 2, элемент 3, ...]\n- Никаких пустых строк.\n- Никаких переносов внутри скобок.\n- Никаких пояснений, абзацев, описаний, Markdown, заголовков, эмодзи.\n- Только список тем в указанном формате.\n- Тем должно быть от 3 до 4.\n- В каждой теме 3–4 понятий.\n\nЕсли для ответа требуются актуальные и свежые данные из интернета, НЕ выводи план.  \nВместо этого выведи ровно строку:\n\ntavily(query=\"...\")\n\nНикакого другого текста.\n\nЯзык — как у пользователя."
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.8,
+      "position": [
+        -1420,
+        360
+      ],
+      "id": "2f95114e-0b96-42d4-9d21-65adca385f24",
+      "name": "AI Agent Генератор учебного плана",
+      "alwaysOutputData": false,
+      "retryOnFail": true,
+      "maxTries": null,
+      "waitBetweenTries": null
+    },
+    {
+      "parameters": {
+        "jsCode": "// Нормализация ответа LLM\n// БЕЗ tavilyQuery и БЕЗ needsTavily\n\nconst itemsOut = [];\n\nfor (const item of items) {\n  const out = { json: { ...item.json } };\n\n  // 1. Где может лежать текст от LLM\n  const candidates = [\n    item.json.output,\n    item.json.text,\n    item.json.response,\n    item.json.chatResponse,\n    item.json.result,\n    item.json?.choices?.[0]?.message?.content,\n    item.json?.message?.content,\n    item.json.body,\n  ];\n\n  let raw = '';\n  for (const c of candidates) {\n    if (typeof c === 'string' && c.trim()) {\n      raw = c.trim();\n      break;\n    }\n  }\n\n  if (!raw) {\n    try {\n      raw = JSON.stringify(item.json).slice(0, 8000);\n    } catch {\n      raw = '';\n    }\n  }\n\n  // 2. Унифицированное поле для всех downstream-нод\n  out.json.__rawLLMText = raw;\n\n  // 3. Исходный вопрос пользователя\n  const tg = $('Telegram Trigger').first().json;\n  out.json.originalUserQuestion =\n    tg.message?.text ||\n    tg.callback_query?.message?.text ||\n    null;\n\n  itemsOut.push(out);\n}\n\nreturn itemsOut;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1020,
+        360
+      ],
+      "id": "1370b5c0-0271-44fc-a782-dc94d6f86252",
+      "name": "Нормализация ответа LLM"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "GigaChat/GigaChat-2-Max",
+          "mode": "list",
+          "cachedResultName": "GigaChat/GigaChat-2-Max"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        700,
+        1660
+      ],
+      "id": "6cb3fc1c-f2a7-4990-a715-7626c1886503",
+      "name": "OpenAI Chat Model3"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Тема: {{ $json.topic }}\nПонятие: {{ $json.concept }}",
+        "options": {
+          "systemMessage": "Ты — ИИ-агент внутри n8n.\n\nНа входе тебе даются:\n- тема учебного поста (topic)\n- понятие из этой темы (concept)\n\nВАЖНО:\n- topic и concept — это входные данные пайплайна\n- ты ОБЯЗАН возвращать их БЕЗ ЛЮБЫХ ИЗМЕНЕНИЙ\n- не сокращай, не перефразируй и не редактируй topic и concept\n\nТвоя задача — определить, нужны ли для объяснения понятия\nактуальные или внешние данные из интернета\n(официальные определения, стандарты, best practices, свежие источники).\n\nЕСЛИ внешние данные НУЖНЫ:\n- ответь СТРОГО одной строкой:\ntavily(query=\"краткий поисковый запрос\")\n\nЕСЛИ внешние данные НЕ НУЖНЫ:\n- верни topic ТОЧНО как во входе\n- верни concept ТОЧНО как во входе\n- добавь краткий текст (1–2 предложения)\n\nФормат ответа, если Tavily НЕ нужен:\nТема: <topic из входного сообщения БЕЗ ИЗМЕНЕНИЙ>\nПонятие: <concept из входного сообщения БЕЗ ИЗМЕНЕНИЙ>\nТекст: <краткое объяснение>\n\nЗапрещено:\n- изменять topic или concept\n- добавлять текст вместе с tavily\n- использовать Markdown, списки или пояснения\n\nВАЖНО:\n- слово tavily должно быть написано ТОЛЬКО латиницей: tavily\n- запрещено использовать кириллицу (тави́ли, тавили и т.п.)\n- если формат отличается — это ошибка\n\nЯзык ответа — как у пользователя.\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.8,
+      "position": [
+        680,
+        1380
+      ],
+      "id": "96826870-d91c-4349-9b6a-8aaf82b445bb",
+      "name": "AI Agent поискового запроса",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "737ecd28-8cb4-4ca0-ba58-04d453c88f45",
+              "leftValue": "={{ $json.needsTavily }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1700,
+        1380
+      ],
+      "id": "2edc1afe-fc46-4642-a05f-2ddeae9691ea",
+      "name": "Проверка необходимости Tavily запроса"
+    },
+    {
+      "parameters": {
+        "jsCode": "const itemsOut = [];\n\nfor (const item of items) {\n  const out = { json: { ...item.json } };\n\n  // 1) Популярные места, где может лежать текст от AI Agent — проверяем по порядку:\n  const candidates = [\n    item.json.output,\n    item.json.text,\n    item.json.response,\n    item.json.chatResponse,\n    item.json.result,\n    // OpenAI-like structure\n    (item.json.choices && item.json.choices[0] && item.json.choices[0].message && item.json.choices[0].message.content) || undefined,\n    // GPT-like newer fields\n    (item.json.message && item.json.message.content) || undefined,\n    // raw body (in case)\n    item.json.body,\n    // fallback: stringify whole item.json (last resort)\n    undefined\n  ];\n\n  // pick first non-empty string\n  let raw = \"\";\n  for (const c of candidates) {\n    if (typeof c === \"string\" && c.trim().length > 0) {\n      raw = c;\n      break;\n    }\n  }\n  if (!raw) {\n    // last resort: stringify limited subset\n    try {\n      raw = JSON.stringify(item.json).slice(0, 8000);\n    } catch (e) {\n      raw = \"\";\n    }\n  }\n\n  out.json.__rawLLMText = raw;\n\n  // 2) Ищем точный паттерн tavily(query=\"...\") или tavily(query='...')\n  // Регексы захватывают содержимое между кавычками\n  const reDouble = /tavily\\s*\\(\\s*query\\s*=\\s*\"([^\"]+)\"\\s*\\)/i;\n  const reSingle = /tavily\\s*\\(\\s*query\\s*=\\s*'([^']+)'\\s*\\)/i;\n\n  let m = raw.match(reDouble) || raw.match(reSingle);\n\n  if (m) {\n    out.json.tavilyQuery = m[1].trim();\n    out.json.needsTavily = true;\n  } else {\n    out.json.tavilyQuery = null;\n    out.json.needsTavily = false;\n  }\n\n  // 3) извлекать текст сообщения от пользователя из данных\n  const tg = $('Telegram Trigger').first().json;\n  out.json.originalUserQuestion =\n    tg.message?.text ||\n    tg.callback_query?.message?.text ||\n    null;\n\n  itemsOut.push(out);\n}\n\nreturn itemsOut;\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1480,
+        1380
+      ],
+      "id": "2cc64093-be68-406c-ba85-c1123b071343",
+      "name": "Проверка LLM строки формата tavily"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "GigaChat/GigaChat-2-Max",
+          "mode": "list",
+          "cachedResultName": "GigaChat/GigaChat-2-Max"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        2620,
+        1560
+      ],
+      "id": "10c533c1-7425-45c5-9de3-f26e99a383e4",
+      "name": "OpenAI Chat Model1"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.tavily.com/search",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"query\": \"{{$json.tavilyQuery}}\",\n  \"search_depth\": \"basic\",\n  \"include_answer\": true\n}\n",
+        "options": {},
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth"
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2300,
+        1360
+      ],
+      "id": "db28a23f-e358-4456-a092-76fff8b663c3",
+      "name": "Поиск через Tavily API"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Тема: {{ $json.topic }}\nПонятие: {{ $json.concept }}\n\nИсходный вопрос пользователя:\n{{ $json.originalUserQuestion }}\n",
+        "options": {
+          "systemMessage": "Ты — НЕ чат-бот и НЕ диалоговый ассистент.\nТы — генератор обучающего контента.\n\nТы НЕ отвечаешь на кнопки.\nТы НЕ подтверждаешь планы.\nТы НЕ ведёшь диалог.\nТы НЕ реагируешь на предыдущие сообщения.\n\nЛюбые фразы вида:\n«Подтвердить план»,\n«План составлен»,\n«Начинаем»,\n«Готово»,\n«Отлично»,\n«На старт»\n— СТРОГО ЗАПРЕЩЕНЫ.\n\nТы получаешь:\n- тему (topic)\n- понятие (concept)\n\nТвоя задача:\nнаписать ОДИН обучающий пост длиной около 50 слов\nстрого по понятию.\n\nСтруктура поста:\nСначала простое объяснение понятия.\nЗатем почему это важно.\nЗатем два практических шага.\nВ конце одно короткое упражнение или пример.\n\nЕсли используется жирное выделение через **,\nобязательно ставь пробелы внутри: ** Пример **.\n\nТребования:\n- Язык ответа — русский.\n- Только обучающий текст.\n- Никаких вступлений.\n- Никаких служебных фраз.\n- Начинай текст СРАЗУ с объяснения понятия.\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.8,
+      "position": [
+        2600,
+        1780
+      ],
+      "id": "09b41a19-e75c-4c64-a8df-55275346f84b",
+      "name": "AI Agent без Tavily",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Ответ Tavily:\n{{ $json.answer }}\n\nРезультаты Tavily:\n{{ JSON.stringify($json.results, null, 2) }}",
+        "options": {
+          "systemMessage": "Ты — генератор коротких обучающих постов.\n\nТы получаешь результаты веб-поиска Tavily в формате JSON.\nИспользуй ТОЛЬКО информацию из полей:\n- answer\n- results\n\nНе придумывай фактов и не используй знания вне Tavily.\n\nЗадача:\nнаписать ОДИН обучающий пост длиной ~50 слов.\n\nСтруктура поста:\n1. Простое объяснение понятия\n2. Почему это важно\n3. Два практических шага\n4. Одно короткое упражнение или пример\n\nТребования:\n- Язык ответа — как у пользователя.\n- Никаких списков тем.\n- Никаких форматов учебного плана.\n- Только один обучающий пост.\n"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.8,
+      "position": [
+        2600,
+        1360
+      ],
+      "id": "5f135d40-2b7d-4f9f-9c73-8b35f336feba",
+      "name": "AI Agent Генерация поста на основе Tavily",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "GigaChat/GigaChat-2-Max",
+          "mode": "list",
+          "cachedResultName": "GigaChat/GigaChat-2-Max"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        2620,
+        1980
+      ],
+      "id": "9565b43e-ca37-4d33-a43b-a228f33d07f4",
+      "name": "OpenAI Chat Model4"
+    },
+    {
+      "parameters": {
+        "jsCode": "const tg = $('Telegram Trigger').first().json;\n\nconst chatId =\n  tg.message?.chat?.id ||\n  tg.callback_query?.message?.chat?.id ||\n  null;\n\nif (!chatId) {\n  throw new Error('Join posts: chatId not found');\n}\n\n// Функция экранирования под Telegram Markdown (legacy)\nfunction escapeMarkdown(text) {\n  return text\n    .replace(/\\*/g, '\\\\*')\n    .replace(/_/g, '\\\\_')\n    .replace(/\\[/g, '\\\\[')\n    .replace(/\\]/g, '\\\\]')\n    .replace(/\\(/g, '\\\\(')\n    .replace(/\\)/g, '\\\\)');\n}\n\n// Собираем посты\nconst parts = [];\n\nfor (const item of items) {\n  const raw = item?.json?.output;\n  if (typeof raw === 'string' && raw.trim()) {\n    parts.push(escapeMarkdown(raw.trim()));\n  }\n}\n\n// Склеиваем в один текст\nconst joinedText = parts.join('\\n\\n\\n');\n\n// Возвращаем ОДИН item\nreturn [\n  {\n    json: {\n      chatId,\n      text: joinedText,\n    },\n  },\n];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3300,
+        1540
+      ],
+      "id": "0713ec3c-4519-4a03-b927-46565ae13165",
+      "name": "Объединение постов1"
+    },
+    {
+      "parameters": {
+        "jsCode": "return items.map((item, i) => {\n  const src = $items('Отметка понятий как отправленных')[i].json;\n\n  return {\n    json: {\n      topic: src.topic,\n      concept: src.concept,\n    },\n  };\n});\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1140,
+        1380
+      ],
+      "id": "ede71322-71fc-4463-95d4-4b0620469175",
+      "name": "Подготовка входа для AI Agent без Tavily"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3.1,
+      "position": [
+        3040,
+        1540
+      ],
+      "id": "2b2302b2-3c8a-455d-9c15-09e928665efa",
+      "name": "Merge"
+    },
+    {
+      "parameters": {
+        "content": "### Сохранение последнего вопроса пользователя\n---\n- **Сохраняет** последний текст пользователя в global static data  \n- **Обновляет** его только при новом сообщении  \n- **Передаёт** актуальный вопрос дальше как `originalUserQuestion`\n",
+        "height": 120,
+        "width": 500,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1900,
+        140
+      ],
+      "typeVersion": 1,
+      "id": "72e596f7-1614-4ffb-b3eb-386a2f2b5bfe",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "### Проверка строки LLM на формат tavily\n---\n- **Извлекает** полный текст ответа LLM из результата AI Agent  \n- **Проверяет** наличие вызова `tavily(query=\"...\")` или `tavily(query='...')`  \n- **Определяет**, требуется ли запрос к Tavily (`needsTavily`)  \n- **Сохраняет** строку запроса в `tavilyQuery`  \n- **Передаёт** исходный вопрос пользователя как `originalUserQuestion`\n",
+        "width": 580,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -1200,
+        140
+      ],
+      "typeVersion": 1,
+      "id": "e347af0e-461c-41e5-8432-297df24e8318",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "content": "### Проверка строки LLM на формат tavily\n---\n- **Извлекает** текст ответа LLM из доступных полей результата  \n- **Сохраняет** сырой ответ в `__rawLLMText`  \n- **Проверяет** наличие вызова `tavily(query=\"...\")` или `tavily(query='...')`  \n- **Определяет**, нужен ли запрос к Tavily (`needsTavily`)  \n- **Извлекает** строку запроса в `tavilyQuery`  \n- **Передаёт** исходный вопрос пользователя как `originalUserQuestion`\n",
+        "height": 200,
+        "width": 560,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        1340,
+        1120
+      ],
+      "typeVersion": 1,
+      "id": "fae10f3d-372c-4af4-85c1-742dd87ca13c",
+      "name": "Sticky Note2"
+    },
+    {
+      "id": "89e32ebf-c335-47da-ba07-f54c3e812aff",
+      "name": "Настройка после импорта",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -2500,
+        -210
+      ],
+      "parameters": {
+        "width": 640,
+        "height": 300,
+        "content": "## Настройка после импорта\n- **Telegram:** выберите свой Telegram Bot API credential в триггере и узлах отправки. Chat ID берётся из события Telegram.\n- **GigaChat:** выберите свой OpenAI-совместимый credential с адресом вашего провайдера в каждом узле модели. Проверьте доступность выбранной модели.\n- **Tavily:** выберите свой Header Auth credential (имя: Authorization, значение: Bearer + пробел + ваш API-ключ).\n- Проверьте workflow на отдельном тестовом боте. Состояние общее для экземпляра workflow; используйте одного пользователя."
+      }
+    }
+  ],
+  "connections": {
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent Генератор учебного плана",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Telegram Trigger": {
+      "main": [
+        [
+          {
+            "node": "Начальные условия",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "План пройден?": {
+      "main": [
+        [
+          {
+            "node": "Telegram1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сохранение chatId",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Начальные условия": {
+      "main": [
+        [
+          {
+            "node": "Стартовое приветственное сообщение",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Проверка отсутствия callback_query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сохранение последнего вопроса": {
+      "main": [
+        [
+          {
+            "node": "AI Agent Генератор учебного плана",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Парсинг ответа LLM в учебный план": {
+      "main": [
+        [
+          {
+            "node": "Формирование текста",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Формирование текста": {
+      "main": [
+        [
+          {
+            "node": "Отправитель учебного плана",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Подтверждение плана и сброс состояния": {
+      "main": [
+        [
+          {
+            "node": "Установка режима отправки",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Установка режима отправки": {
+      "main": [
+        [
+          {
+            "node": "Выбор следующей неотправленной темы",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Выбор следующей неотправленной темы": {
+      "main": [
+        [
+          {
+            "node": "План пройден?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Сохранение chatId": {
+      "main": [
+        [
+          {
+            "node": "Отметка понятий как отправленных",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Отметка понятий как отправленных": {
+      "main": [
+        [
+          {
+            "node": "AI Agent поискового запроса",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Остановка обучения": {
+      "main": [
+        [
+          {
+            "node": "Отправка сообщения в Telegram1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверка остановки обучения": {
+      "main": [
+        [
+          {
+            "node": "Остановка обучения",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Сохранение последнего вопроса",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверка подтверждения плана и продолжения темы": {
+      "main": [
+        [
+          {
+            "node": "Подтверждение плана и сброс состояния",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Проверка остановки обучения",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверка отсутствия callback_query": {
+      "main": [
+        [
+          {
+            "node": "Сохранение последнего вопроса",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Слушатель callback_query",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Проверка подтверждения плана и продолжения темы",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent Генератор учебного плана": {
+      "main": [
+        [
+          {
+            "node": "Нормализация ответа LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Нормализация ответа LLM": {
+      "main": [
+        [
+          {
+            "node": "Парсинг ответа LLM в учебный план",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model3": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent поискового запроса",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent поискового запроса": {
+      "main": [
+        [
+          {
+            "node": "Подготовка входа для AI Agent без Tavily",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверка LLM строки формата tavily": {
+      "main": [
+        [
+          {
+            "node": "Проверка необходимости Tavily запроса",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent Генерация поста на основе Tavily",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Поиск через Tavily API": {
+      "main": [
+        [
+          {
+            "node": "AI Agent Генерация поста на основе Tavily",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent без Tavily": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "AI Agent Генерация поста на основе Tavily": {
+      "main": [
+        [
+          {
+            "node": "Merge",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model4": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent без Tavily",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Проверка необходимости Tavily запроса": {
+      "main": [
+        [
+          {
+            "node": "Поиск через Tavily API",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Agent без Tavily",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Подготовка входа для AI Agent без Tavily": {
+      "main": [
+        [
+          {
+            "node": "Проверка LLM строки формата tavily",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Объединение постов1": {
+      "main": [
+        [
+          {
+            "node": "Отправитель постов",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge": {
+      "main": [
+        [
+          {
+            "node": "Объединение постов1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false,
+  "pinData": {}
+}
