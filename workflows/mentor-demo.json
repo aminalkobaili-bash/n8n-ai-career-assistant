@@ -1,0 +1,119 @@
+{
+  "name": "Персональный ментор — демо",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "7baae424-af77-4441-9000-000000000001",
+      "name": "Запустить демо",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Фиксированный ответ модели позволяет повторить демонстрацию без API-ключей.\nconst modelReply = '{\"topics\":[\"Проверить состояние сервиса через systemctl\",\"Найти причину сбоя через journalctl\"]}';\nconst { topics } = JSON.parse(modelReply);\nif (!Array.isArray(topics) || !topics.length || topics.some(topic => typeof topic !== 'string' || !topic.trim())) {\n  throw new Error('План должен содержать список непустых тем.');\n}\nreturn [{ json: {\n  request: 'Хочу научиться диагностировать сбои Linux-сервисов.',\n  plan: topics,\n  status: 'ожидает подтверждения',\n  nextTopicIndex: 0,\n} }];"
+      },
+      "id": "7baae424-af77-4441-9000-000000000002",
+      "name": "Собрать план",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// В демо кнопка «Подтвердить» представлена заранее заданным событием.\nconst state = $input.first().json;\nif (state.status !== 'ожидает подтверждения') {\n  throw new Error('Подтвердить можно только новый план.');\n}\nreturn [{ json: { ...state, status: 'подтверждён', event: 'Подтвердить' } }];"
+      },
+      "id": "7baae424-af77-4441-9000-000000000003",
+      "name": "Подтвердить план",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        520,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Выдаём первую тему и передаём обновлённый прогресс следующему узлу.\nconst state = $input.first().json;\nif (state.status !== 'подтверждён' || state.nextTopicIndex !== 0 || !state.plan[0]) {\n  throw new Error('Первая тема требует подтверждённого плана.');\n}\nreturn [{ json: {\n  ...state,\n  nextTopicIndex: 1,\n  deliveredTopics: [state.plan[0]],\n  output: 'Выполните systemctl status для своего тестового сервиса и проверьте поле Active.',\n} }];"
+      },
+      "id": "7baae424-af77-4441-9000-000000000004",
+      "name": "Выдать первую тему",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Имитируем событие «Продолжить». Индекс берётся из входного состояния.\nconst state = $input.first().json;\nconst topic = state.plan[state.nextTopicIndex];\nif (state.status !== 'подтверждён' || !topic) {\n  throw new Error('Нет следующей темы в подтверждённом плане.');\n}\nconst nextTopicIndex = state.nextTopicIndex + 1;\nreturn [{ json: {\n  ...state,\n  event: 'Продолжить',\n  status: nextTopicIndex === state.plan.length ? 'все темы выданы' : state.status,\n  nextTopicIndex,\n  deliveredTopics: [...state.deliveredTopics, topic],\n  output: 'Откройте journalctl -u для тестового сервиса и найдите сообщения перед сбоем.',\n} }];"
+      },
+      "id": "7baae424-af77-4441-9000-000000000005",
+      "name": "Продолжить со второй",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1040,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "Запустить демо": {
+      "main": [
+        [
+          {
+            "node": "Собрать план",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Собрать план": {
+      "main": [
+        [
+          {
+            "node": "Подтвердить план",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Подтвердить план": {
+      "main": [
+        [
+          {
+            "node": "Выдать первую тему",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Выдать первую тему": {
+      "main": [
+        [
+          {
+            "node": "Продолжить со второй",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {}
+}
